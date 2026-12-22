@@ -4,6 +4,7 @@ package org.apache.james.jamesui.frontend.administration;
 import java.io.File;
 
 import org.apache.james.jamesui.backend.api.Client;
+import org.apache.james.jamesui.frontend.administration.domains.DomainQuota;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +13,7 @@ import org.vaadin.dialogs.ConfirmDialog;
 import com.jensjansson.pagedtable.PagedTable;
 import com.vaadin.data.Item;
 import com.vaadin.data.validator.StringLengthValidator;
+import com.vaadin.event.ItemClickEvent;
 import com.vaadin.event.MouseEvents;
 import com.vaadin.server.FileResource;
 import com.vaadin.server.VaadinService;
@@ -26,6 +28,7 @@ import com.vaadin.ui.Notification;
 import com.vaadin.ui.Notification.Type;
 import com.vaadin.ui.Table;
 import com.vaadin.ui.Table.ColumnGenerator;
+import com.vaadin.ui.TabSheet;
 import com.vaadin.ui.TextField;
 import com.vaadin.ui.VerticalLayout;
 import com.vaadin.ui.themes.Reindeer;
@@ -43,6 +46,8 @@ public class DomainsPanel extends VerticalLayout {
 	private final static Logger LOG = LoggerFactory.getLogger(DomainsPanel.class);
 	
 	private Client jamesClient;
+	private final DomainQuota domainQuota;
+	private final DomainAliasesPanel domainAliasesPanel;
 	
 	private Label totalDomain;	
 	private PagedTable domainsTable;
@@ -61,6 +66,8 @@ public class DomainsPanel extends VerticalLayout {
             setSizeFull();
 
             this.jamesClient = client;
+            this.domainQuota = new DomainQuota(this.jamesClient);
+            this.domainAliasesPanel = new DomainAliasesPanel(this.jamesClient);
 
             String[] domains = jamesClient.getDomains();         
             LOG.debug("Found "+ domains.length +" domains");
@@ -86,6 +93,14 @@ public class DomainsPanel extends VerticalLayout {
             this.leftPanelLayout.addComponent(domainsTable);	
             this.leftPanelLayout.addComponent(domainsTable.createControls());
 
+            this.domainsTable.addItemClickListener(new ItemClickEvent.ItemClickListener() {
+                @Override
+                public void itemClick(ItemClickEvent event) {
+                    String selectedDomain = (String) event.getItem().getItemProperty("Domain").getValue();
+                    selectDomain(selectedDomain);
+                }
+            });
+
             this.newDomainTextField = new TextField("Domain Name");
             this.newDomainTextField.setWidth("400px");
             this.newDomainTextField.setRequired(true);        
@@ -101,15 +116,33 @@ public class DomainsPanel extends VerticalLayout {
             this.addDomainFormLayout.setSpacing(true);
             this.addDomainFormLayout.setMargin(new MarginInfo(false, false, false, true));
             this.addDomainFormLayout.addComponent(newDomainTextField);
-            this.addDomainFormLayout.addComponent(addDomainButton);	 		
+            this.addDomainFormLayout.addComponent(addDomainButton);	 	
+
+            VerticalLayout addDomainPanelLayout = new VerticalLayout();
+            addDomainPanelLayout.setMargin(true);
+            addDomainPanelLayout.addComponent(addDomainFormLayout);
+
+            TabSheet domainsTabsheet = new TabSheet();
+            domainsTabsheet.addTab(addDomainPanelLayout, "Add Domain");
+            domainsTabsheet.addTab(domainAliasesPanel, "Domain aliases");
+            domainsTabsheet.addTab(this.domainQuota.getQuotasLayout(), "Quota");
 
             this.horizontalSplitPanel = new HorizontalSplitPanel();
             this.horizontalSplitPanel.setStyleName(Reindeer.SPLITPANEL_SMALL);
             this.horizontalSplitPanel.setFirstComponent(leftPanelLayout);
-            this.horizontalSplitPanel.setSecondComponent(addDomainFormLayout);	 
+            this.horizontalSplitPanel.setSecondComponent(domainsTabsheet);	 
             this.horizontalSplitPanel.setLocked(true);
 
             this.addComponent(horizontalSplitPanel);			
+	}
+
+	/**
+	 * Select a domain in the main table and update dependent components
+	 */
+	public void selectDomain(String selectedDomain) {
+	    Notification.show("Selected domain: " + selectedDomain);
+	    domainQuota.setDomain(selectedDomain);
+	    domainAliasesPanel.setDomain(selectedDomain);
 	}
 	
 	/**

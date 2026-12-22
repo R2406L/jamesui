@@ -5,7 +5,10 @@ import java.io.File;
 
 import org.apache.commons.lang.StringUtils;
 import org.apache.james.jamesui.backend.api.Client;
+import org.apache.james.jamesui.frontend.administration.users.MailboxOperations;
 import org.apache.james.jamesui.frontend.administration.users.Quota;
+import org.apache.james.jamesui.frontend.administration.users.UserOperations;
+import org.apache.james.jamesui.frontend.administration.users.UserQuotaSearch;
 import org.vaadin.dialogs.ConfirmDialog;
 
 import com.jensjansson.pagedtable.PagedTable;
@@ -41,6 +44,9 @@ public class UsersPanel extends VerticalLayout {
     private Client jamesClient;
 
     private Quota userQuota;
+    private UserOperations userOperations;
+    private MailboxOperations mailboxOperations;
+    private UserQuotaSearch userQuotaSearch;
     
     private Label totalUsers;
     private PagedTable usersTable;
@@ -71,6 +77,14 @@ public class UsersPanel extends VerticalLayout {
 		 
         this.jamesClient = client;
         this.userQuota = new Quota(this.jamesClient);
+        this.userOperations = new UserOperations(this.jamesClient);
+        this.mailboxOperations = new MailboxOperations(this.jamesClient);
+        this.userQuotaSearch = new UserQuotaSearch(this.jamesClient, new UserQuotaSearch.UserSelector() {
+            @Override
+            public void select(String user) {
+                selectUser(user);
+            }
+        });
         String[] dataSet = this.jamesClient.getAllusers();
         
         // table layout
@@ -179,12 +193,24 @@ public class UsersPanel extends VerticalLayout {
         // Quota layout
         VerticalLayout quota = this.userQuota.getQuotasLayout();
         
+        // User operations layout
+        VerticalLayout userOperationsLayout = this.userOperations.getLayout();
+        
+        // Mailbox operations layout
+        VerticalLayout mailboxOperationsLayout = this.mailboxOperations.getLayout();
+        
+        // Search by quota ratio layout
+        VerticalLayout userQuotaSearchLayout = this.userQuotaSearch.getLayout();
+        
         // Global layout
         TabSheet usersTabsheet = new TabSheet();
         usersTabsheet.addTab(addUserPanelLayout,"Add User");
         usersTabsheet.addTab(editUserPanelLayout,"Edit User");
         usersTabsheet.addTab(mailboxesPanelLayout,"Mailboxes");
         usersTabsheet.addTab(quota,"Quotas");
+        usersTabsheet.addTab(userOperationsLayout,"User operations");
+        usersTabsheet.addTab(mailboxOperationsLayout,"Mailbox operations");
+        usersTabsheet.addTab(userQuotaSearchLayout,"Search by ratio");
 
         this.horizontalSplitPanel = new HorizontalSplitPanel();
         this.horizontalSplitPanel.setStyleName(Reindeer.SPLITPANEL_SMALL);
@@ -312,25 +338,31 @@ public class UsersPanel extends VerticalLayout {
         usersTable.addItemClickListener(new ItemClickEvent.ItemClickListener() {
             @Override
             public void itemClick(ItemClickEvent event) {
-                Object itemId = event.getItemId();
                 String selectedUser = (String) event.getItem().getItemProperty("Users").getValue();
-                Notification.show("Selected user: " + selectedUser);
-                
-                // Enable edit block
-                editUserFormLayout.setEnabled(true);	
-                newUserPasswordText.setValue("");
-                retypeNewUserPasswordText.setValue("");
-                selectedUserText.setValue(selectedUser);	
-                selectedUserText.setEnabled(false);
-                
-                // Update children components
-                userQuota.setUser(selectedUser);
-                updateMailboxTable(selectedUser);
+                selectUser(selectedUser);
             }
         });
 
         usersTable.refreshRowCache();
         totalUsers.setValue("Total User: " + dataSet.length);
+    }
+
+    /**
+     * Select a user in the main table and update dependent components
+     */
+    public void selectUser(String selectedUser) {
+        Notification.show("Selected user: " + selectedUser);
+
+        editUserFormLayout.setEnabled(true);
+        newUserPasswordText.setValue("");
+        retypeNewUserPasswordText.setValue("");
+        selectedUserText.setValue(selectedUser);
+        selectedUserText.setEnabled(false);
+
+        userQuota.setUser(selectedUser);
+        userOperations.setUser(selectedUser);
+        mailboxOperations.setUser(selectedUser);
+        updateMailboxTable(selectedUser);
     }
 
     private void updateMailboxTable(String user) {
